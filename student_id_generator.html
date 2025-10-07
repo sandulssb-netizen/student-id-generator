@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student ID + QR & Barcode Generator</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,"Noto Sans Sinhala",sans-serif;margin:18px;background:#f7f7fb;color:#111}
+    .card{background:#fff;padding:16px;border-radius:10px;box-shadow:0 6px 18px rgba(20,20,50,0.06);max-width:920px;margin:auto}
+    label{display:block;margin-top:10px;font-weight:600}
+    input,textarea,select{width:100%;padding:8px;margin-top:6px;border-radius:6px;border:1px solid #ddd}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    button{margin-top:12px;padding:10px 14px;border-radius:8px;border:0;cursor:pointer}
+    .btn-primary{background:#2563eb;color:#fff}
+    .btn-ghost{background:#eef2ff}
+    .preview{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}
+    .preview > div{background:#fff;padding:12px;border:1px dashed #e6e6f0;border-radius:8px}
+    canvas{background:#fff}
+    .small{font-size:13px;color:#555}
+    .note{font-size:13px;color:#444;margin-top:6px}
+
+    /* ID card styling */
+    .idcard{width:340px;border-radius:8px;padding:12px;border:1px solid #ddd;background:#fff}
+    .id-header{font-weight:700;font-size:18px;margin-bottom:6px}
+    .id-row{display:flex;gap:8px;align-items:center}
+    .id-photo{width:80px;height:80px;background:#f2f4ff;border-radius:6px;display:flex;align-items:center;justify-content:center}
+    .id-details{flex:1}
+    .id-field{font-size:13px;margin-bottom:4px}
+    .id-small{font-size:12px;color:#666}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+    @media print{
+      body *{visibility:hidden}
+      #idCardPrintArea, #idCardPrintArea *{visibility:visible}
+      #idCardPrintArea{position:fixed;left:0;top:0}
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Student Identity — QR & Barcode Generator</h2>
+    <p class="small">මෙහි ඔබ දෙන විස්තර අනුව QR එකක් සහ Barcode එකක් සෑදීමට සහ WhatsApp දුරකථන අංකයක් වෙත Identity දත්ත පෙරනිමියකින් විවෘත කිරීමට හැකියාව ඇත. (WhatsApp වෙත පින්තූර ස්වයංක්‍රීයව යැවිය නොහැක — එ සඳහා Image download කර manual attach කරන්න.)</p>
+
+    <label>නම</label>
+    <input id="name" placeholder="මුළු නම" />
+
+    <label>ලිපිනය</label>
+    <input id="address" placeholder="ලිපිනය" />
+
+    <div class="row">
+      <div class="col">
+        <label>WhatsApp අංකය (අන්තර්ජාතික ආකාරයෙන්, e.g. 9477xxxxxxx)</label>
+        <input id="whatsapp" placeholder="9477xxxxxxx" />
+      </div>
+      <div class="col">
+        <label>දුරකථන අංකය</label>
+        <input id="phone" placeholder="9477xxxxxxx" />
+      </div>
+    </div>
+
+    <label>තවත් සටහන් (optional)</label>
+    <textarea id="note" rows="3" placeholder="කොටස/රෝල්/අයදුම් අංකය වැනි..."></textarea>
+
+    <label>Issue Date (ID දින/දීපු දිනය)</label>
+    <input type="date" id="issuedDate" />
+
+    <div class="controls">
+      <button class="btn-primary" id="generate">Generate QR & Barcode + ID</button>
+      <button class="btn-ghost" id="downloadAll">Download Both Images</button>
+      <button class="btn-ghost" id="openWA">Open WhatsApp (prefill message)</button>
+      <button class="btn-ghost" id="printIdCard">Print ID Card</button>
+    </div>
+
+    <div class="preview" id="previewArea" style="display:none">
+      <div>
+        <h4 style="margin:6px 0">QR Code</h4>
+        <div id="qrcode"></div>
+        <div style="margin-top:8px;"><button id="dlQr" class="btn-ghost">Download QR</button></div>
+      </div>
+      <div>
+        <h4 style="margin:6px 0">Barcode (Code128)</h4>
+        <svg id="barcode"></svg>
+        <div style="margin-top:8px;"><button id="dlBarcode" class="btn-ghost">Download Barcode</button></div>
+      </div>
+      <div style="min-width:260px">
+        <h4 style="margin:6px 0">Generated ID (JSON)</h4>
+        <div id="idText" style="word-break:break-word;background:#fbfbff;padding:8px;border-radius:6px;border:1px solid #eee"></div>
+        <div style="margin-top:8px"><button id="copyId" class="btn-ghost">Copy ID Text</button></div>
+      </div>
+    </div>
+
+    <div style="margin-top:14px">
+      <h3>Printable ID Card Preview</h3>
+      <div id="idCardPrintArea">
+        <!-- populated dynamically -->
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <button id="sendToWa" class="btn-primary">Send ID Card to entered WhatsApp number</button>
+      <div class="small" style="margin-top:8px">(Will try native Share on mobile / desktop if supported. Otherwise opens the image so you can save and send manually. For fully automated sending to a phone number you need WhatsApp Business Cloud API — see instructions below.)</div>
+    </div>
+
+    <p class="note">Tip: WhatsApp link only pre-fills text. To attach QR or Barcode images to WhatsApp, click "Download" then attach manually in WhatsApp chat.</p>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <script>
+    function sanitize(s){return (s||'').toString().trim()}
+
+    // set default date to today
+    (function(){
+      const d = new Date()
+      const yyyy = d.getFullYear()
+      const mm = String(d.getMonth()+1).padStart(2,'0')
+      const dd = String(d.getDate()).padStart(2,'0')
+      const today = yyyy + '-' + mm + '-' + dd
+      document.addEventListener('DOMContentLoaded', ()=>{
+        const el = document.getElementById('issuedDate')
+        if(el) el.value = today
+      })
+    })()
+
+    function buildPayload(){
+      const name=sanitize(document.getElementById('name').value)
+      const address=sanitize(document.getElementById('address').value)
+      const wa=sanitize(document.getElementById('whatsapp').value)
+      const phone=sanitize(document.getElementById('phone').value)
+      const note=sanitize(document.getElementById('note').value)
+      const issued=sanitize(document.getElementById('issuedDate').value)
+
+      // create compact identity object
+      const idObj={name,address,phone,whatsapp:wa,note,issued}
+      const idJson=JSON.stringify(idObj)
+      return {idJson,idObj}
+    }
+
+    function generate(){
+      const {idJson,idObj}=buildPayload()
+      if(!idObj.name){alert('කරුණාකර නම ඇතුලත් කරන්න');return}
+
+      // show preview area
+      document.getElementById('previewArea').style.display='flex'
+      document.getElementById('idText').textContent = idJson
+
+      // generate QR
+      const qEl=document.getElementById('qrcode')
+      qEl.innerHTML=''
+      new QRCode(qEl,{text:idJson,width:220,height:220,colorDark:'#000000',colorLight:'#ffffff'})
+
+      // generate Barcode using a short id (hash) to keep readable width
+      const shortId = 'ID'+Date.now().toString().slice(-7) + Math.floor(Math.random()*90+10)
+      JsBarcode('#barcode', shortId, {format:'code128',width:2,height:60,displayValue:true,margin:8})
+      document.getElementById('idText').dataset.shortId = shortId
+
+      // wait a tick for QR/canvas/svg to render, then build ID card
+      setTimeout(()=>buildIdCard(idObj, shortId),150)
+    }
+
+    function svgToPngDataUrl(svgEl, width, height, callback){
+      const svg = new XMLSerializer().serializeToString(svgEl)
+      const img = new Image()
+      const svg64 = btoa(unescape(encodeURIComponent(svg)))
+      const b64Start = 'data:image/svg+xml;base64,'
+      img.onload = function(){
+        const canvas = document.createElement('canvas')
+        canvas.width = width||img.width
+        canvas.height = height||img.height
+        const ctx = canvas.getContext('2d')
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0,0,canvas.width,canvas.height)
+        ctx.drawImage(img,0,0)
+        callback(canvas.toDataURL('image/png'))
+      }
+      img.src = b64Start + svg64
+    }
+
+    function getQrDataUrl(callback){
+      // qrcode library may create an <img> or <canvas>
+      const qImg = document.querySelector('#qrcode img')
+      const qCanvas = document.querySelector('#qrcode canvas')
+      if(qImg){ callback(qImg.src); return }
+      if(qCanvas){ callback(qCanvas.toDataURL('image/png')); return }
+      callback(null)
+    }
+
+    function buildIdCard(idObj, shortId){
+      const container = document.getElementById('idCardPrintArea')
+      container.innerHTML = ''
+
+      // prepare elements
+      const card = document.createElement('div')
+      card.className = 'idcard'
+
+      const hdr = document.createElement('div')
+      hdr.className = 'id-header'
+      hdr.textContent = 'Student ID Card'
+
+      const row = document.createElement('div')
+      row.className = 'id-row'
+
+      const photo = document.createElement('div')
+      photo.className = 'id-photo'
+      photo.textContent = 'Photo'
+
+      const details = document.createElement('div')
+      details.className = 'id-details'
+      details.innerHTML = `
+        <div class="id-field"><strong>නම:</strong> ${escapeHtml(idObj.name)}</div>
+        <div class="id-field"><strong>ලිපිනය:</strong> ${escapeHtml(idObj.address)}</div>
+        <div class="id-field"><strong>දුරකථන:</strong> ${escapeHtml(idObj.phone)}</div>
+        <div class="id-field"><strong>WhatsApp:</strong> ${escapeHtml(idObj.whatsapp)}</div>
+        <div class="id-field"><strong>Note:</strong> ${escapeHtml(idObj.note)}</div>
+        <div class="id-field"><strong>Issued:</strong> ${escapeHtml(idObj.issued)}</div>
+        <div class="id-small">ID Ref: ${shortId}</div>
+      `
+
+      row.appendChild(photo)
+      row.appendChild(details)
+
+      // QR and barcode area
+      const codesDiv = document.createElement('div')
+      codesDiv.style.display = 'flex'
+      codesDiv.style.gap = '10px'
+      codesDiv.style.marginTop = '10px'
+
+      const qrWrap = document.createElement('div')
+      qrWrap.style.textAlign = 'center'
+      qrWrap.innerHTML = '<div style="font-size:12px;margin-bottom:6px">QR</div>'
+
+      const barcodeWrap = document.createElement('div')
+      barcodeWrap.style.textAlign = 'center'
+      barcodeWrap.innerHTML = '<div style="font-size:12px;margin-bottom:6px">Barcode</div>'
+
+      // get QR data url and barcode png and append images
+      getQrDataUrl(function(qrDataUrl){
+        const qImg = document.createElement('img')
+        qImg.style.width = '120px'
+        qImg.style.height = '120px'
+        if(qrDataUrl) qImg.src = qrDataUrl
+        else qImg.alt = 'QR not available'
+        qrWrap.appendChild(qImg)
+
+        // barcode svg -> png
+        const svg = document.getElementById('barcode')
+        svgToPngDataUrl(svg, 300, 120, function(barPng){
+          const bImg = document.createElement('img')
+          bImg.style.width = '160px'
+          bImg.style.height = '60px'
+          if(barPng) bImg.src = barPng
+          else bImg.alt = 'Barcode not available'
+          barcodeWrap.appendChild(bImg)
+
+          codesDiv.appendChild(qrWrap)
+          codesDiv.appendChild(barcodeWrap)
+
+          // assemble card
+          card.appendChild(hdr)
+          card.appendChild(row)
+          card.appendChild(codesDiv)
+
+          container.appendChild(card)
+        })
+      })
+    }
+
+    function escapeHtml(unsafe) {
+      return (unsafe||'').toString().replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#039;"}[m] })
+    }
+
+    document.getElementById('generate').addEventListener('click',generate)
+
+    document.getElementById('dlQr').addEventListener('click',function(){
+      const qEl = document.querySelector('#qrcode img') || document.querySelector('#qrcode canvas')
+      if(!qEl){alert('එකට QR එක නැත. Generate කරන්න.');return}
+      if(qEl.tagName.toLowerCase()==='canvas'){
+        const url = qEl.toDataURL('image/png')
+        const a = document.createElement('a'); a.href=url; a.download='qr.png'; a.click()
+      }else{
+        const src = qEl.src
+        const a=document.createElement('a'); a.href=src; a.download='qr.png'; a.click()
+      }
+    })
+
+    document.getElementById('dlBarcode').addEventListener('click',function(){
+      const svg = document.getElementById('barcode')
+      svgToPngDataUrl(svg, 600, 160, function(dataUrl){
+        const a=document.createElement('a'); a.href=dataUrl; a.download='barcode.png'; a.click()
+      })
+    })
+
+    document.getElementById('downloadAll').addEventListener('click',function(){
+      document.getElementById('dlQr').click()
+      setTimeout(()=>document.getElementById('dlBarcode').click(),250)
+    })
+
+    document.getElementById('copyId').addEventListener('click',function(){
+      const idText=document.getElementById('idText').textContent
+      navigator.clipboard.writeText(idText).then(()=>alert('ID text copied'))
+    })
+
+    document.getElementById('openWA').addEventListener('click',function(){
+      const wa = sanitize(document.getElementById('whatsapp').value)
+      if(!wa){alert('WhatsApp අංකය අන්තර්ජාතික ආකාරයෙන් (e.g. 9477xxxxxxx) දක්වන්න.');return}
+      const {idJson,idObj}=buildPayload()
+      const msg = `Student ID details:
+Name: ${idObj.name}
+Address: ${idObj.address}
+Phone: ${idObj.phone}
+WhatsApp: ${idObj.whatsapp}
+Issued: ${idObj.issued}
+Note: ${idObj.note}
+
+(QR and Barcode images are available to download from this page)`
+      const encoded = encodeURIComponent(msg)
+      const url = `https://wa.me/${wa}?text=${encoded}`
+      window.open(url,'_blank')
+    })
+
+    document.getElementById('printIdCard').addEventListener('click',function(){
+      const el = document.getElementById('idCardPrintArea')
+      if(!el || el.innerHTML.trim()===''){alert('ID Card එක generate කර නැත. Generate කරන්න.'); return}
+      window.print()
+    })
+
+  
+// --- additional send-to-WhatsApp client-side code ---
+// (appended by assistant)
+
+// Send ID Card to WhatsApp button (client-side)
+document.getElementById('sendToWa').addEventListener('click', async function(){
+  const wa = sanitize(document.getElementById('whatsapp').value)
+  if(!wa){alert('WhatsApp අංකය ඇතුලත් කරන්න (e.g. 9477xxxxxxx)'); return}
+  const el = document.getElementById('idCardPrintArea')
+  if(!el || el.innerHTML.trim()===''){alert('ID Card generate කර නැත. Generate කරන්න.'); return}
+
+  // render the idCard area to canvas (html2canvas)
+  try{
+    const canvas = await html2canvas(el, {scale:2})
+    const dataUrl = canvas.toDataURL('image/png')
+
+    // try Web Share API with files (works on many mobile browsers)
+    if(navigator.canShare && navigator.canShare({files:[]})){
+      const blob = await (await fetch(dataUrl)).blob()
+      const file = new File([blob], 'idcard.png', {type:blob.type})
+      try{
+        await navigator.share({files:[file], text:'Student ID Card'})
+        return
+      }catch(e){
+        // share failed or user cancelled, fall back
+        console.warn('navigator.share failed', e)
+      }
+    }
+
+    // fallback: open image in new tab so user can long-press (mobile) or right-click save and send manually
+    const w = window.open()
+    if(w){
+      w.document.write('<title>ID Card</title>')
+      w.document.write('<img src="'+dataUrl+'" style="max-width:100%;height:auto"/>')
+      w.document.close()
+      alert('Image opened in new tab. Save and send it to the WhatsApp number manually, or use the WhatsApp Web message link to prefill text.')
+    }else{
+      // if popup blocked, download instead
+      const a=document.createElement('a'); a.href=dataUrl; a.download='idcard.png'; a.click()
+      alert('Image downloaded. Attach it to WhatsApp chat with the number.');
+    }
+  }catch(err){
+    console.error(err)
+    alert('Image සැකසීමේදී දෝෂයකි. කරුණාකර Download බොත්තම click කර manual attach කරන්න.')
+  }
+})
+
+</script>
+</body>
+</html>
